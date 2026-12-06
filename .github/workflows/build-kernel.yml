@@ -64,7 +64,7 @@ jobs:
       - name: Integrate KernelSU-Next
         run: |
           cd kernel/common
-          curl -LSs "$(echo aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL0tlcm5lbFNVLU5leHQvS2VybmVsU1UtTmV4dC9uZXh0L2tlcm5lbC9zZXR1cC5zaAo= | base64 -d)" | bash -s next
+          curl -LSs "$(echo aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL0tlcm5lbFNVLU5leHQvS2VybmVsU1UtTmV4dC9uZXh0L2tlcm5lbC9zZXR1cC5zaAo= | base64 -d)" | bash -s v3.4.2
 
       - name: Enable container & KernelSU options
         run: |
