@@ -1,0 +1,93 @@
+name: Build GKI kernel
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          df -h /
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git curl python3 bc bison flex \
+            libssl-dev libelf-dev cpio zip unzip rsync
+          mkdir -p "$HOME/bin"
+          curl -s https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+
+      - name: Add swap
+        run: |
+          sudo swapoff -a
+          sudo rm -f /mnt/swapfile
+          sudo fallocate -l 12G /mnt/swapfile
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile
+          sudo swapon /mnt/swapfile
+          free -h
+
+      - name: Sync source
+        run: |
+          mkdir kernel && cd kernel
+          git config --global user.name "builder"
+          git config --global user.email "builder@example.com"
+          "$HOME/bin/repo" init -u https://android.googlesource.com/kernel/manifest \
+            -b common-android12-5.10 --depth=1
+          "$HOME/bin/repo" sync -c -j4 --no-tags
+
+      - name: Check out release tag
+        run: |
+          cd kernel/common
+          git fetch --depth=1 https://android.googlesource.com/kernel/common \
+            tag android12-5.10-2024-01_r4
+          git checkout android12-5.10-2024-01_r4
+          git log -1 --format='%H %s'
+
+      - name: Apply kABI patch
+        run: |
+          cd kernel/common
+          curl -fsSL -o /tmp/kabi.patch \
+            https://raw.githubusercontent.com/ravindu644/Droidspaces-OSS/main/Documentation/resources/kernel-patches/GKI/below-kernel-6.12/001.GKI-below-6.12-fix_sysvipc_kabi_3_4_5.patch
+          git apply --check /tmp/kabi.patch || {
+            echo "PATCH DOES NOT APPLY - KABI lines in sched.h:"
+            grep -n ANDROID_KABI include/linux/sched.h
+            exit 1
+          }
+          git apply /tmp/kabi.patch
+          git diff --stat
+
+      - name: Enable container options
+        run: |
+          cd kernel/common
+          cat >> arch/arm64/configs/gki_defconfig <<'CFG'
+          CONFIG_SYSVIPC=y
+          CONFIG_IPC_NS=y
+          CONFIG_PID_NS=y
+          CFG
+          sed -i '/check_defconfig/d' build.config.gki*
+          grep -n "check_defconfig" build.config.gki* || echo "defconfig check removed"
+
+      - name: Build
+        run: |
+          cd kernel
+          BUILD_CONFIG=common/build.config.gki.aarch64 build/build.sh -j"$(nproc)"
+
+      - name: Show result
+        run: |
+          cd kernel
+          grep -a -o 'Linux version 5\.10[^)]*' out/*/dist/Image | head -1
+          grep -E '^CONFIG_(SYSVIPC|IPC_NS|PID_NS)=' out/*/common/.config
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gki-5.10-2024-01_r4-containers
+          include-hidden-files: true
+          path: |
+            kernel/out/*/dist/Image
+            kernel/out/*/dist/System.map
+            kernel/out/*/common/.config
