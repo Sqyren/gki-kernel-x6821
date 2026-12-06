@@ -61,13 +61,22 @@ jobs:
           git apply /tmp/kabi.patch
           git diff --stat
 
-      - name: Enable container options
+      - name: Integrate KernelSU-Next
+        run: |
+          cd kernel/common
+          curl -LSs "https://githubusercontent.com" | bash -s next
+
+      - name: Enable container & KernelSU options
         run: |
           cd kernel/common
           cat >> arch/arm64/configs/gki_defconfig <<'CFG'
           CONFIG_SYSVIPC=y
           CONFIG_IPC_NS=y
           CONFIG_PID_NS=y
+          CONFIG_KSU=y
+          CONFIG_KPROBES=y
+          CONFIG_HAVE_KPROBES=y
+          CONFIG_KPROBE_EVENTS=y
           CFG
           sed -i '/check_defconfig/d' build.config.gki*
           grep -n "check_defconfig" build.config.gki* || echo "defconfig check removed"
@@ -81,7 +90,7 @@ jobs:
         run: |
           cd kernel
           grep -a -o 'Linux version 5\.10[^)]*' out/*/dist/Image | head -1
-          grep -E '^CONFIG_(SYSVIPC|IPC_NS|PID_NS)=' out/*/common/.config
+          grep -E '^CONFIG_(SYSVIPC|IPC_NS|PID_NS|KSU|KPROBES)=' out/*/common/.config
 
       - uses: actions/upload-artifact@v4
         with:
