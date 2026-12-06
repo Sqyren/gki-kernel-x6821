@@ -92,12 +92,32 @@ jobs:
           grep -a -o 'Linux version 5\.10[^)]*' out/*/dist/Image | head -1
           grep -E '^CONFIG_(SYSVIPC|IPC_NS|PID_NS|KSU|KPROBES)=' out/*/common/.config
 
+      - name: Pack X6821 boot image (if stock boot provided)
+        env:
+          STOCK_BOOT_B_URL: ${{ secrets.STOCK_BOOT_B_URL }}
+        run: |
+          if [ -n "$STOCK_BOOT_B_URL" ]; then
+            mkdir -p stock
+            curl -fsSL -o stock/boot_b.bin "$STOCK_BOOT_B_URL"
+          fi
+          if [ -f stock/boot_b.bin ]; then
+            IMG=$(ls kernel/out/*/dist/Image | head -n 1)
+            OUT_DIR=$(dirname "$IMG")
+            python3 scripts/pack_boot.py \
+              --stock-boot stock/boot_b.bin \
+              --image "$IMG" \
+              --out "$OUT_DIR/boot-x6821.img"
+          else
+            echo "No stock/boot_b.bin or STOCK_BOOT_B_URL provided; skipping boot.img repack."
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: gki-5.10-2024-01_r4-containers
           include-hidden-files: true
           path: |
             kernel/out/*/dist/Image
+            kernel/out/*/dist/boot-x6821.img
             kernel/out/*/dist/System.map
             kernel/out/*/common/.config
             kernel/out/*/common/Module.symvers
