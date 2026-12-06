@@ -91,3 +91,5 @@ jobs:
             kernel/out/*/dist/Image
             kernel/out/*/dist/System.map
             kernel/out/*/common/.config
+            kernel/out/*/common/Module.symvers
+            kernel/out/*/dist/vmlinux.symvers
