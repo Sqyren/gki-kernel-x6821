@@ -90,9 +90,11 @@ jobs:
         run: |
           cd kernel
           KDIR=$(ls -d out/*/common | head -n 1)
-          SUSFS_DIR=$(find common -type d -path "*/kernelsu/susfs" | head -n 1)
-          CLANG_BIN=$(ls -d prebuilts-master/clang/host/linux-x86/clang-*/bin | head -n 1)
+          SUSFS_DIR=$(find -L common -type d -path "*/kernelsu/susfs" | head -n 1)
+          test -n "$SUSFS_DIR"
+          CLANG_BIN=$(grep -h "CLANG_PREBUILT_BIN=" common/build.config* | head -n 1 | cut -d= -f2)
           export PATH="$PWD/$CLANG_BIN:$PATH"
+          clang --version
           make -C "$KDIR" M="$PWD/$SUSFS_DIR" ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 modules
           cp "$SUSFS_DIR/susfs_guard_lkm.ko" out/*/dist/
           ls -lh out/*/dist/susfs_guard_lkm.ko
