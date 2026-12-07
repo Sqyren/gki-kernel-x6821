@@ -95,7 +95,7 @@ jobs:
           CLANG_BIN=$(grep -h "CLANG_PREBUILT_BIN=" common/build.config* | head -n 1 | cut -d= -f2)
           export PATH="$PWD/$CLANG_BIN:$PATH"
           clang --version
-          make -C "$KDIR" M="$PWD/$SUSFS_DIR" ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 modules
+          make -C "$KDIR" M="$PWD/$SUSFS_DIR" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 modules
           cp "$SUSFS_DIR/susfs_guard_lkm.ko" out/*/dist/
           ls -lh out/*/dist/susfs_guard_lkm.ko
 
