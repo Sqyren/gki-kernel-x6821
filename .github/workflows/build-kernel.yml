@@ -81,6 +81,16 @@ jobs:
           sed -i '/check_defconfig/d' build.config.gki*
           grep -n "check_defconfig" build.config.gki* || echo "defconfig check removed"
 
+      - name: Block io_uring for non-root
+        run: |
+          cd kernel/common
+          F=$(ls io_uring/io_uring.c fs/io_uring.c 2>/dev/null | head -n 1)
+          test -n "$F"
+          test "$(grep -c 'return io_uring_setup(entries, params);' "$F")" = 1
+          sed -i 's/return io_uring_setup(entries, params);/if (!capable(CAP_SYS_ADMIN)) return -EPERM; return io_uring_setup(entries, params);/' "$F"
+          sed -i '0,/^#include/s//#include <linux\/capability.h>\n#include/' "$F"
+          grep -n -B3 -A2 'return -EPERM' "$F"
+
       - name: Build
         run: |
           cd kernel
