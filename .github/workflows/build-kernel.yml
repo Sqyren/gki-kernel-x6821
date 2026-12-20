@@ -44,8 +44,8 @@ jobs:
         run: |
           cd kernel/common
           git fetch --depth=1 https://android.googlesource.com/kernel/common \
-            tag android12-5.10-2026-10_r2
-          git checkout android12-5.10-2026-10_r2
+            tag android12-5.10-2024-01_r4
+          git checkout android12-5.10-2024-01_r4
           git log -1 --format='%H %s'
 
       - name: Apply kABI patch
@@ -136,7 +136,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: gki-5.10-2026-10_r2-containers
+          name: gki-5.10-2024-01_r4-containers
           include-hidden-files: true
           path: |
             kernel/out/*/dist/Image
