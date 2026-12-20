@@ -66,6 +66,15 @@ jobs:
           cd kernel/common
           curl -LSs "$(echo aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL0tlcm5lbFNVLU5leHQvS2VybmVsU1UtTmV4dC9uZXh0L2tlcm5lbC9zZXR1cC5zaAo= | base64 -d)" | bash -s v3.4.2
 
+      - name: TEMP force KernelSU safe mode
+        run: |
+          cd kernel/common
+          F=$(find -L . -path "*runtime/ksud_integration.c" | head -n 1)
+          test -n "$F"
+          grep -q 'return count >= 3;' "$F"
+          sed -i 's/return count >= 3;/return true;/' "$F"
+          grep -n -A3 'is_volumedown_enough(unsigned' "$F"
+
       - name: Enable container & KernelSU options
         run: |
           cd kernel/common
