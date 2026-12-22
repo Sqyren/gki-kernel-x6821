@@ -100,20 +100,22 @@ jobs:
         continue-on-error: true
         run: |
           cd kernel
-          KDIR=$(ls -d out/*/common | head -n 1)
+          KDIR="$PWD/out/android12-5.10/common"
+          MTK_ROOT="$PWD/mediatek-modules"
+          mkdir -p "$MTK_ROOT/connectivity/wlan/core"
+          git clone --depth 1 --branch vic https://github.com/xiaomi-mt6789-devs/kernel_mediatek-modules_connectivity_wlan_core_gen4m "$MTK_ROOT/connectivity/wlan/core/gen4m"
+          git clone --depth 1 --branch vic https://github.com/xiaomi-mt6789-devs/kernel_mediatek-modules_connectivity_common "$MTK_ROOT/connectivity/common"
           CLANG_BIN=$(grep -h "CLANG_PREBUILT_BIN=" common/build.config* | head -n 1 | cut -d= -f2)
           export PATH="$PWD/$CLANG_BIN:$PATH"
-          git clone --depth 1 --branch vic https://github.com/xiaomi-mt6789-devs/kernel_mediatek-modules_connectivity_wlan_core_gen4m /tmp/gen4m
-          git clone --depth 1 --branch vic https://github.com/xiaomi-mt6789-devs/kernel_mediatek-modules_connectivity_common /tmp/common
           set +e
-          make -C "$KDIR" M=/tmp/gen4m ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 \
-            CONFIG_MTK_COMBO_WIFI_HIF=axi MODULE_NAME=wlan_drv_gen4m_6789 MTK_COMBO_CHIP=SOC2_1X1 WLAN_CHIP_ID=6789 MTK_ANDROID_WMT=y \
+          make -C "$KDIR" M="$MTK_ROOT/connectivity/wlan/core/gen4m" KERNEL_SRC="$KDIR" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 \
+            CONFIG_MTK_COMBO_WIFI_HIF=axi MODULE_NAME=wlan_drv_gen4m_6789 MTK_COMBO_CHIP=SOC2_1X1 WLAN_CHIP_ID=6789 CONNAC_VER= MTK_ANDROID_WMT=y \
             modules 2>&1 | tee /tmp/gen4m-build.log
           echo "=== EXIT CODE: ${PIPESTATUS[0]} ==="
-          echo "=== First 10 distinct missing files/headers ==="
-          grep -oE "[A-Za-z0-9_/.-]+\.h: No such file" /tmp/gen4m-build.log | sort -u | head -10
-          echo "=== First 10 distinct undefined/implicit errors ==="
-          grep -E "error:" /tmp/gen4m-build.log | sort -u | head -10
+          echo "=== First 15 distinct missing files/headers ==="
+          grep -oE "[A-Za-z0-9_/.-]+\.h['\"]? (file not found|No such file)" /tmp/gen4m-build.log | sort -u | head -15
+          echo "=== First 15 distinct error lines ==="
+          grep -E "error:" /tmp/gen4m-build.log | sort -u | head -15
           exit 0
 
       - name: Build susfs_guard_lkm.ko
