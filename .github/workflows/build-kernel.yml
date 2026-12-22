@@ -101,7 +101,7 @@ jobs:
         run: |
           cd kernel
           KDIR="$PWD/out/android12-5.10/common"
-          MTK_ROOT="$PWD/mediatek-modules"
+          MTK_ROOT="$PWD/out/android12-5.10/mediatek-modules"
           mkdir -p "$MTK_ROOT/connectivity/wlan/core"
           git clone --depth 1 --branch vic https://github.com/xiaomi-mt6789-devs/kernel_mediatek-modules_connectivity_wlan_core_gen4m "$MTK_ROOT/connectivity/wlan/core/gen4m"
           git clone --depth 1 --branch vic https://github.com/xiaomi-mt6789-devs/kernel_mediatek-modules_connectivity_common "$MTK_ROOT/connectivity/common"
