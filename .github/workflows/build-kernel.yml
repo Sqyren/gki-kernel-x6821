@@ -109,13 +109,15 @@ jobs:
           export PATH="$PWD/$CLANG_BIN:$PATH"
           set +e
           make -C "$KDIR" M="$MTK_ROOT/connectivity/wlan/core/gen4m" KERNEL_SRC="$KDIR" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 \
-            CONFIG_MTK_COMBO_WIFI_HIF=axi MODULE_NAME=wlan_drv_gen4m_6789 MTK_COMBO_CHIP=SOC2_1X1 WLAN_CHIP_ID=6789 CONNAC_VER= MTK_ANDROID_WMT=y \
+            CONFIG_MTK_COMBO_WIFI_HIF=axi MODULE_NAME=wlan_drv_gen4m_6789 MTK_COMBO_CHIP=SOC2_1X1 WLAN_CHIP_ID=6789 CONNAC_VER= MTK_ANDROID_WMT=y V=1 \
             modules 2>&1 | tee /tmp/gen4m-build.log
           echo "=== EXIT CODE: ${PIPESTATUS[0]} ==="
           echo "=== First 15 distinct missing files/headers ==="
           grep -oE "[A-Za-z0-9_/.-]+\.h['\"]? (file not found|No such file)" /tmp/gen4m-build.log | sort -u | head -15
           echo "=== First 15 distinct error lines ==="
           grep -E "error:" /tmp/gen4m-build.log | sort -u | head -15
+          echo "=== Full clang invocation for dump.c (first match) ==="
+          grep -B1 "dump.c" /tmp/gen4m-build.log | grep "clang" | head -1 | tr ' ' '\n' | grep '^-I' | head -40
           exit 0
 
       - name: Build susfs_guard_lkm.ko
