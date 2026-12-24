@@ -110,7 +110,7 @@ jobs:
           curl -fsSL "https://android.googlesource.com/kernel/mediatek/+/android-mtk-3.18/drivers/misc/mediatek/include/mt-plat/mtk_wcn_cmb_stub.h?format=TEXT" | base64 -d > "$VENDOR_STUBS/mtk_wcn_cmb_stub.h"
           python3 -c "f='$VENDOR_STUBS/mtk_wcn_cmb_stub.h'; s=open(f).read(); s=s.replace('typedef enum {\n\tCMB_STUB_AIF_0','typedef enum CMB_STUB_AIF_X {\n\tCMB_STUB_AIF_0',1); s=s.replace('typedef enum {\n\tCMB_STUB_AIF_CTRL_DIS','typedef enum CMB_STUB_AIF_CTRL {\n\tCMB_STUB_AIF_CTRL_DIS',1); open(f,'w').write(s)"
           wc -l "$VENDOR_STUBS/mtk_wcn_cmb_stub.h"
-          printf "\nstruct ADAPTER;\nstruct CMD_INFO;\nvoid nicCmdEventListmode(struct ADAPTER *prAdapter, struct CMD_INFO *prCmdInfo, uint8_t *pucEventBuf);\n#define WIFI_EMI_ADDR_MASK 0xFFFFFF\nextern phys_addr_t gConEmiPhyBaseFinal;\n" >> "$VENDOR_STUBS/mtk_wcn_cmb_stub.h"
+          printf "\nstruct ADAPTER;\nstruct CMD_INFO;\nvoid nicCmdEventListmode(struct ADAPTER *prAdapter, struct CMD_INFO *prCmdInfo, uint8_t *pucEventBuf);\n#define WIFI_EMI_ADDR_MASK 0xFFFFFF\nphys_addr_t gConEmiPhyBaseFinal;\nunsigned long long gConEmiSizeFinal;\n" >> "$VENDOR_STUBS/mtk_wcn_cmb_stub.h"
           CLANG_BIN=$(grep -h "CLANG_PREBUILT_BIN=" common/build.config* | head -n 1 | cut -d= -f2)
           export PATH="$PWD/$CLANG_BIN:$PATH"
           set +e
