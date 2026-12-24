@@ -105,6 +105,7 @@ jobs:
           mkdir -p "$MTK_ROOT/connectivity/wlan/core"
           git clone --depth 1 --branch vic https://github.com/xiaomi-mt6789-devs/kernel_mediatek-modules_connectivity_wlan_core_gen4m "$MTK_ROOT/connectivity/wlan/core/gen4m"
           git clone --depth 1 --branch vic https://github.com/xiaomi-mt6789-devs/kernel_mediatek-modules_connectivity_common "$MTK_ROOT/connectivity/common"
+          sed -i 's/#define CFG_MODIFY_TX_POWER_BY_BAT_VOLT.*/#define CFG_MODIFY_TX_POWER_BY_BAT_VOLT 0/' "$MTK_ROOT/connectivity/wlan/core/gen4m/include/config.h"
           VENDOR_STUBS="$PWD/out/android12-5.10/vendor-stubs"
           mkdir -p "$VENDOR_STUBS"
           curl -fsSL "https://android.googlesource.com/kernel/mediatek/+/android-mtk-3.18/drivers/misc/mediatek/include/mt-plat/mtk_wcn_cmb_stub.h?format=TEXT" | base64 -d > "$VENDOR_STUBS/mtk_wcn_cmb_stub.h"
