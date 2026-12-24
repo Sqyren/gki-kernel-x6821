@@ -108,12 +108,19 @@ jobs:
           VENDOR_STUBS="$PWD/out/android12-5.10/vendor-stubs"
           mkdir -p "$VENDOR_STUBS"
           curl -fsSL "https://android.googlesource.com/kernel/mediatek/+/android-mtk-3.18/drivers/misc/mediatek/include/mt-plat/mtk_wcn_cmb_stub.h?format=TEXT" | base64 -d > "$VENDOR_STUBS/mtk_wcn_cmb_stub.h"
-          wc -l "$VENDOR_STUBS/mtk_wcn_cmb_stub.h"
+          python3 -c "
+f = '$VENDOR_STUBS/mtk_wcn_cmb_stub.h'
+s = open(f).read()
+s = s.replace('typedef enum {\n\tCMB_STUB_AIF_0', 'typedef enum CMB_STUB_AIF_X {\n\tCMB_STUB_AIF_0', 1)
+s = s.replace('typedef enum {\n\tCMB_STUB_AIF_CTRL_DIS', 'typedef enum CMB_STUB_AIF_CTRL {\n\tCMB_STUB_AIF_CTRL_DIS', 1)
+open(f, 'w').write(s)
+"
+wc -l "$VENDOR_STUBS/mtk_wcn_cmb_stub.h"
           CLANG_BIN=$(grep -h "CLANG_PREBUILT_BIN=" common/build.config* | head -n 1 | cut -d= -f2)
           export PATH="$PWD/$CLANG_BIN:$PATH"
           set +e
           make -C "$KDIR" M="$MTK_ROOT/connectivity/wlan/core/gen4m" KERNEL_SRC="$KDIR" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 \
-            KCFLAGS="-I$VENDOR_STUBS" \
+            KCFLAGS="-I$VENDOR_STUBS -DLIST_SEG_MAX=100" \
             CONFIG_MTK_COMBO_WIFI_HIF=axi MODULE_NAME=wlan_drv_gen4m_6789 MTK_COMBO_CHIP=SOC2_1X1 WLAN_CHIP_ID=6789 CONNAC_VER= MTK_ANDROID_WMT=y V=1 \
             modules 2>&1 | tee /tmp/gen4m-build.log
           echo "=== EXIT CODE: ${PIPESTATUS[0]} ==="
