@@ -1,0 +1,197 @@
+import os, sys
+
+gen4m = sys.argv[1]
+
+# 1. gl_cfg80211.c: add monitor switch in mtk_cfg_change_iface, mtk_cfg_set_monitor_channel, and wlanInjectRaw80211Frame
+cfg_path = os.path.join(gen4m, "os/linux/gl_cfg80211.c")
+cfg = open(cfg_path).read()
+
+if "#include <net/ieee80211_radiotap.h>" not in cfg:
+    cfg = "#include <net/ieee80211_radiotap.h>\n" + cfg
+
+mon_change_hook = '''\tif (ndev->ieee80211_ptr->iftype == type) {
+\t\tDBGLOG(REQ, INFO, "ndev type is not changed (%d)\\n", type);
+\t\treturn 0;
+\t}
+
+\tif (type == NL80211_IFTYPE_MONITOR) {
+\t\tstruct PARAM_CUSTOM_MONITOR_SET_STRUCT rMon;
+\t\tuint32_t u4BufLen = 0;
+\t\tkalMemZero(&rMon, sizeof(rMon));
+\t\trMon.ucEnable = 1;
+\t\trMon.ucPriChannel = 6;
+\t\trMon.ucSco = CHNL_EXT_SCN;
+\t\trMon.ucChannelWidth = CW_20_40MHZ;
+\t\tkalIoctl(prGlueInfo, wlanoidSetMonitor, &rMon, sizeof(rMon),
+\t\t\t FALSE, FALSE, TRUE, &u4BufLen);
+\t\tndev->type = ARPHRD_IEEE80211_RADIOTAP;
+\t\tndev->ieee80211_ptr->iftype = NL80211_IFTYPE_MONITOR;
+\t\tnetif_carrier_on(ndev);
+\t\tnetif_tx_start_all_queues(ndev);
+\t\treturn 0;
+\t} else if (ndev->ieee80211_ptr->iftype == NL80211_IFTYPE_MONITOR) {
+\t\tstruct PARAM_CUSTOM_MONITOR_SET_STRUCT rMon;
+\t\tuint32_t u4BufLen = 0;
+\t\tkalMemZero(&rMon, sizeof(rMon));
+\t\trMon.ucEnable = 0;
+\t\tkalIoctl(prGlueInfo, wlanoidSetMonitor, &rMon, sizeof(rMon),
+\t\t\t FALSE, FALSE, TRUE, &u4BufLen);
+\t\tndev->type = ARPHRD_ETHER;
+\t\tndev->ieee80211_ptr->iftype = NL80211_IFTYPE_STATION;
+\t\tif (type == NL80211_IFTYPE_STATION)
+\t\t\treturn 0;
+\t}'''
+
+old_change_anchor = '''\tif (ndev->ieee80211_ptr->iftype == type) {
+\t\tDBGLOG(REQ, INFO, "ndev type is not changed (%d)\\n", type);
+\t\treturn 0;
+\t}'''
+assert old_change_anchor in cfg, "mtk_cfg_change_iface anchor not found"
+cfg = cfg.replace(old_change_anchor, mon_change_hook, 1)
+
+mon_funcs = '''
+int mtk_cfg_set_monitor_channel(struct wiphy *wiphy,
+\t\t\t\tstruct cfg80211_chan_def *chandef)
+{
+\tstruct GLUE_INFO *prGlueInfo = NULL;
+\tstruct PARAM_CUSTOM_MONITOR_SET_STRUCT rMon;
+\tuint32_t u4BufLen = 0;
+\tint ch;
+
+\tWIPHY_PRIV(wiphy, prGlueInfo);
+\tif (!prGlueInfo || !prGlueInfo->u4ReadyFlag || !chandef || !chandef->chan)
+\t\treturn -EINVAL;
+
+\tch = ieee80211_frequency_to_channel(chandef->chan->center_freq);
+\tif (ch <= 0)
+\t\treturn -EINVAL;
+
+\tkalMemZero(&rMon, sizeof(rMon));
+\trMon.ucEnable = 1;
+\trMon.ucPriChannel = (uint8_t)ch;
+\trMon.ucSco = CHNL_EXT_SCN;
+\trMon.ucChannelWidth = CW_20_40MHZ;
+\tif (chandef->width == NL80211_CHAN_WIDTH_40) {
+\t\trMon.ucSco = (chandef->center_freq1 > chandef->chan->center_freq) ?
+\t\t\tCHNL_EXT_SCA : CHNL_EXT_SCB;
+\t} else if (chandef->width == NL80211_CHAN_WIDTH_80) {
+\t\trMon.ucChannelWidth = CW_80MHZ;
+\t}
+
+\tkalIoctl(prGlueInfo, wlanoidSetMonitor, &rMon, sizeof(rMon),
+\t\t FALSE, FALSE, TRUE, &u4BufLen);
+\treturn 0;
+}
+
+int wlanInjectRaw80211Frame(struct GLUE_INFO *prGlueInfo, struct net_device *prDev,
+\t\t\t   struct sk_buff *prSkb)
+{
+\tstruct ieee80211_radiotap_header *rtap;
+\tstruct MSG_MGMT_TX_REQUEST *prMsgTxReq;
+\tstruct MSDU_INFO *prMgmtFrame;
+\tuint8_t *pucFrameBuf, *frame;
+\tuint16_t rtap_len;
+\tsize_t frame_len;
+
+\tif (!prGlueInfo || !prGlueInfo->prAdapter || !prSkb)
+\t\treturn -EINVAL;
+\tif (prSkb->len < sizeof(*rtap))
+\t\treturn -EINVAL;
+
+\trtap = (struct ieee80211_radiotap_header *)prSkb->data;
+\trtap_len = le16_to_cpu(rtap->it_len);
+\tif (rtap_len < sizeof(*rtap) || prSkb->len <= rtap_len + 10)
+\t\treturn -EINVAL;
+
+\tframe = prSkb->data + rtap_len;
+\tframe_len = prSkb->len - rtap_len;
+
+\tprMsgTxReq = cnmMemAlloc(prGlueInfo->prAdapter, RAM_TYPE_MSG,
+\t\t\t\t sizeof(struct MSG_MGMT_TX_REQUEST));
+\tif (!prMsgTxReq)
+\t\treturn -ENOMEM;
+
+\tkalMemZero(prMsgTxReq, sizeof(struct MSG_MGMT_TX_REQUEST));
+\tprMgmtFrame = cnmMgtPktAlloc(prGlueInfo->prAdapter,
+\t\t\t\t     (int32_t)(frame_len + sizeof(uint64_t) + MAC_TX_RESERVED_FIELD));
+\tif (!prMgmtFrame) {
+\t\tcnmMemFree(prGlueInfo->prAdapter, prMsgTxReq);
+\t\treturn -ENOMEM;
+\t}
+
+\tprMsgTxReq->prMgmtMsduInfo = prMgmtFrame;
+\tprMsgTxReq->rMsgHdr.eMsgId = MID_MNY_AIS_MGMT_TX;
+\tprMsgTxReq->ucBssIdx = 0;
+\tprMsgTxReq->fgIsOffChannel = FALSE;
+\tprMsgTxReq->fgNoneCckRate = TRUE;
+\tprMsgTxReq->fgIsWaitRsp = FALSE;
+
+\tpucFrameBuf = (uint8_t *)((unsigned long)prMgmtFrame->prPacket + MAC_TX_RESERVED_FIELD);
+\tkalMemCopy(pucFrameBuf, frame, frame_len);
+\tprMgmtFrame->u2FrameLength = (uint16_t)frame_len;
+\tprMgmtFrame->ucBssIndex = 0;
+
+\tmboxSendMsg(prGlueInfo->prAdapter, MBOX_ID_0,
+\t\t    (struct MSG_HDR *)prMsgTxReq, MSG_SEND_METHOD_BUF);
+\treturn 0;
+}
+'''
+cfg = cfg + "\n" + mon_funcs
+open(cfg_path, "w").write(cfg)
+
+# 2. gl_init.c: expose NL80211_IFTYPE_MONITOR, wire .set_monitor_channel, and handle radiotap TX injection
+init_path = os.path.join(gen4m, "os/linux/gl_init.c")
+init = open(init_path).read()
+
+decls = '''int mtk_cfg_set_monitor_channel(struct wiphy *wiphy, struct cfg80211_chan_def *chandef);
+int wlanInjectRaw80211Frame(struct GLUE_INFO *prGlueInfo, struct net_device *prDev, struct sk_buff *prSkb);
+'''
+init = decls + init
+
+init = init.replace(
+    "\t.flush_pmksa = mtk_cfg_flush_pmksa,",
+    "\t.flush_pmksa = mtk_cfg_flush_pmksa,\n\t.set_monitor_channel = mtk_cfg_set_monitor_channel,",
+    1
+)
+
+init = init.replace(
+    "\t\t\t\t    BIT(NL80211_IFTYPE_STATION);",
+    "\t\t\t\t    BIT(NL80211_IFTYPE_STATION) |\n\t\t\t\t    BIT(NL80211_IFTYPE_MONITOR);",
+    1
+)
+
+xmit_hook = '''\tASSERT(prSkb);
+\tASSERT(prDev);
+\tASSERT(prGlueInfo);
+
+\tif (prDev->type == ARPHRD_IEEE80211_RADIOTAP) {
+\t\twlanInjectRaw80211Frame(prGlueInfo, prDev, prSkb);
+\t\tdev_kfree_skb(prSkb);
+\t\treturn NETDEV_TX_OK;
+\t}'''
+
+old_xmit_anchor = '''\tASSERT(prSkb);
+\tASSERT(prDev);
+\tASSERT(prGlueInfo);'''
+assert old_xmit_anchor in init, "wlanHardStartXmit anchor not found"
+init = init.replace(old_xmit_anchor, xmit_hook, 1)
+
+init = init.replace(
+    "static const struct net_device_ops wlan_mon_netdev_ops = {\n\t.ndo_open = wlanMonOpen,\n\t.ndo_stop = wlanMonStop,\n};",
+    "static const struct net_device_ops wlan_mon_netdev_ops = {\n\t.ndo_open = wlanMonOpen,\n\t.ndo_stop = wlanMonStop,\n\t.ndo_start_xmit = wlanHardStartXmit,\n};",
+    1
+)
+open(init_path, "w").write(init)
+
+# 3. gl_kal.c: route captured radiotap RX packets to wlan0 if wlan0 is in ARPHRD_IEEE80211_RADIOTAP mode
+kal_path = os.path.join(gen4m, "os/linux/gl_kal.c")
+kal = open(kal_path).read()
+if "prMonDevHandler" in kal:
+    kal = kal.replace(
+        "if (prGlueInfo->prMonDevHandler) {",
+        "if (prGlueInfo->prDevHandler && prGlueInfo->prDevHandler->type == ARPHRD_IEEE80211_RADIOTAP) {\n\t\tprSkb->dev = prGlueInfo->prDevHandler;\n\t} else if (prGlueInfo->prMonDevHandler) {",
+        1
+    )
+    open(kal_path, "w").write(kal)
+
+print("gen4m monitor + injection patch applied cleanly")

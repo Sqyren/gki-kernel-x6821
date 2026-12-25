@@ -106,6 +106,7 @@ jobs:
           git clone --depth 1 --branch vic https://github.com/xiaomi-mt6789-devs/kernel_mediatek-modules_connectivity_wlan_core_gen4m "$MTK_ROOT/connectivity/wlan/core/gen4m"
           git clone --depth 1 --branch vic https://github.com/xiaomi-mt6789-devs/kernel_mediatek-modules_connectivity_common "$MTK_ROOT/connectivity/common"
           sed -i 's/#define CFG_MODIFY_TX_POWER_BY_BAT_VOLT.*/#define CFG_MODIFY_TX_POWER_BY_BAT_VOLT 0/' "$MTK_ROOT/connectivity/wlan/core/gen4m/include/config.h"
+          python3 "$GITHUB_WORKSPACE/scripts/patch_gen4m_monitor.py" "$MTK_ROOT/connectivity/wlan/core/gen4m"
           sed -i 's/struct GNU_PACKED TPUT_/struct TPUT_/g' "$MTK_ROOT/connectivity/wlan/core/gen4m/os/linux/gl_kal.c"
           VENDOR_STUBS="$PWD/out/android12-5.10/vendor-stubs"
           printf "\nphys_addr_t gConEmiPhyBaseFinal;\nunsigned long long gConEmiSizeFinal;\nvoid nicCmdEventListmode(struct ADAPTER *prAdapter, struct CMD_INFO *prCmdInfo, uint8_t *pucEventBuf) {}\n" >> "$MTK_ROOT/connectivity/wlan/core/gen4m/os/linux/plat/mt6789/plat_priv.c"
