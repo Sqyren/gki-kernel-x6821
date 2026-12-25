@@ -128,6 +128,14 @@ jobs:
           grep -E "error:" /tmp/gen4m-build.log | sort -u | head -15
           echo "=== Full clang invocation for dump.c (first match) ==="
           grep -B1 "dump.c" /tmp/gen4m-build.log | grep "clang" | head -1 | tr ' ' '\n' | grep '^-I' | head -40
+          GEN4M_KO="$MTK_ROOT/connectivity/wlan/core/gen4m/wlan_drv_gen4m_6789.ko"
+          if [ -f "$GEN4M_KO" ]; then
+            cp "$GEN4M_KO" out/*/dist/
+            ls -lh out/*/dist/wlan_drv_gen4m_6789.ko
+            modinfo out/*/dist/wlan_drv_gen4m_6789.ko | head -20
+          else
+            echo "=== gen4m .ko NOT FOUND, build must have failed ==="
+          fi
           exit 0
 
       - name: Build susfs_guard_lkm.ko
