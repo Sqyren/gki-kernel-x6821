@@ -19,6 +19,7 @@ mon_change_hook = '''\tif (ndev->ieee80211_ptr->iftype == type) {
 \t\tuint32_t u4BufLen = 0;
 \t\tkalMemZero(&rMon, sizeof(rMon));
 \t\trMon.ucEnable = 1;
+\t\trMon.ucBand = BAND_2G4;
 \t\trMon.ucPriChannel = 6;
 \t\trMon.ucSco = CHNL_EXT_SCN;
 \t\trMon.ucChannelWidth = CW_20_40MHZ;
@@ -68,6 +69,7 @@ int mtk_cfg_set_monitor_channel(struct wiphy *wiphy,
 
 \tkalMemZero(&rMon, sizeof(rMon));
 \trMon.ucEnable = 1;
+\trMon.ucBand = (ch <= 14) ? BAND_2G4 : BAND_5G;
 \trMon.ucPriChannel = (uint8_t)ch;
 \trMon.ucSco = CHNL_EXT_SCN;
 \trMon.ucChannelWidth = CW_20_40MHZ;
