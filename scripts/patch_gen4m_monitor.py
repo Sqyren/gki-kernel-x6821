@@ -146,7 +146,19 @@ init = open(init_path).read()
 decls = '''int mtk_cfg_set_monitor_channel(struct wiphy *wiphy, struct cfg80211_chan_def *chandef);
 int wlanInjectRaw80211Frame(struct GLUE_INFO *prGlueInfo, struct net_device *prDev, struct sk_buff *prSkb);
 '''
-init = decls + init
+lines = init.splitlines(keepends=True)
+depth = 0
+last_unconditional_include_idx = None
+for i, line in enumerate(lines):
+    stripped = line.strip()
+    if stripped.startswith("#if"):
+        depth += 1
+    elif stripped.startswith("#endif"):
+        depth = max(0, depth - 1)
+    elif stripped.startswith("#include") and depth == 0:
+        last_unconditional_include_idx = i
+assert last_unconditional_include_idx is not None, "no unconditional #include found in gl_init.c"
+init = "".join(lines[:last_unconditional_include_idx + 1]) + decls + "".join(lines[last_unconditional_include_idx + 1:])
 
 init = init.replace(
     "\t.flush_pmksa = mtk_cfg_flush_pmksa,",
