@@ -89,11 +89,11 @@ int wlanInjectRaw80211Frame(struct GLUE_INFO *prGlueInfo, struct net_device *prD
 \t\t\t   struct sk_buff *prSkb)
 {
 \tstruct ieee80211_radiotap_header *rtap;
-\tstruct MSG_MGMT_TX_REQUEST *prMsgTxReq;
 \tstruct MSDU_INFO *prMgmtFrame;
 \tuint8_t *pucFrameBuf, *frame;
 \tuint16_t rtap_len;
 \tsize_t frame_len;
+\tuint32_t u4HdrLen;
 
 \tif (!prGlueInfo || !prGlueInfo->prAdapter || !prSkb)
 \t\treturn -EINVAL;
@@ -108,33 +108,28 @@ int wlanInjectRaw80211Frame(struct GLUE_INFO *prGlueInfo, struct net_device *prD
 \tframe = prSkb->data + rtap_len;
 \tframe_len = prSkb->len - rtap_len;
 
-\tprMsgTxReq = cnmMemAlloc(prGlueInfo->prAdapter, RAM_TYPE_MSG,
-\t\t\t\t sizeof(struct MSG_MGMT_TX_REQUEST));
-\tif (!prMsgTxReq)
-\t\treturn -ENOMEM;
-
-\tkalMemZero(prMsgTxReq, sizeof(struct MSG_MGMT_TX_REQUEST));
 \tprMgmtFrame = cnmMgtPktAlloc(prGlueInfo->prAdapter,
-\t\t\t\t     (int32_t)(frame_len + sizeof(uint64_t) + MAC_TX_RESERVED_FIELD));
-\tif (!prMgmtFrame) {
-\t\tcnmMemFree(prGlueInfo->prAdapter, prMsgTxReq);
+\t\t\t\t     (int32_t)(frame_len + MAC_TX_RESERVED_FIELD));
+\tif (!prMgmtFrame)
 \t\treturn -ENOMEM;
-\t}
-
-\tprMsgTxReq->prMgmtMsduInfo = prMgmtFrame;
-\tprMsgTxReq->rMsgHdr.eMsgId = MID_MNY_AIS_MGMT_TX;
-\tprMsgTxReq->ucBssIdx = 0;
-\tprMsgTxReq->fgIsOffChannel = FALSE;
-\tprMsgTxReq->fgNoneCckRate = TRUE;
-\tprMsgTxReq->fgIsWaitRsp = FALSE;
 
 \tpucFrameBuf = (uint8_t *)((unsigned long)prMgmtFrame->prPacket + MAC_TX_RESERVED_FIELD);
 \tkalMemCopy(pucFrameBuf, frame, frame_len);
-\tprMgmtFrame->u2FrameLength = (uint16_t)frame_len;
-\tprMgmtFrame->ucBssIndex = 0;
 
-\tmboxSendMsg(prGlueInfo->prAdapter, MBOX_ID_0,
-\t\t    (struct MSG_HDR *)prMsgTxReq, MSG_SEND_METHOD_BUF);
+\tu4HdrLen = (frame_len >= WLAN_MAC_MGMT_HEADER_LEN) ?
+\t\tWLAN_MAC_MGMT_HEADER_LEN : (uint32_t)frame_len;
+
+\tTX_SET_MMPDU(prGlueInfo->prAdapter,
+\t\t     prMgmtFrame,
+\t\t     AIS_DEFAULT_INDEX,
+\t\t     STA_REC_INDEX_BMCAST,
+\t\t     u4HdrLen,
+\t\t     (uint16_t)frame_len,
+\t\t     NULL,
+\t\t     MSDU_RATE_MODE_AUTO);
+
+\tnicTxConfigPktControlFlag(prMgmtFrame, MSDU_CONTROL_FLAG_FORCE_TX, TRUE);
+\tnicTxEnqueueMsdu(prGlueInfo->prAdapter, prMgmtFrame);
 \treturn 0;
 }
 '''
