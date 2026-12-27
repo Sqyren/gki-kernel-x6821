@@ -128,6 +128,9 @@ int wlanInjectRaw80211Frame(struct GLUE_INFO *prGlueInfo, struct net_device *prD
 \t\t     NULL,
 \t\t     MSDU_RATE_MODE_AUTO);
 
+\tprMgmtFrame->eSrc = TX_PACKET_OS;
+\tnicTxSetPktFixedRateOption(prGlueInfo->prAdapter, prMgmtFrame,
+\t\t\t\t    RATE_CCK_1M_LONG, FIX_BW_NO_FIXED, FALSE, FALSE);
 \tnicTxConfigPktControlFlag(prMgmtFrame, MSDU_CONTROL_FLAG_FORCE_TX, TRUE);
 \tnicTxEnqueueMsdu(prGlueInfo->prAdapter, prMgmtFrame);
 \treturn 0;
