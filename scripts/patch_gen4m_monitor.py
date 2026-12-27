@@ -118,6 +118,8 @@ int wlanInjectRaw80211Frame(struct GLUE_INFO *prGlueInfo, struct net_device *prD
 
 \tskb_reserve(prTxSkb, u4TxHeadRoomSize);
 \tkalMemCopy(skb_put(prTxSkb, frame_len), frame, frame_len);
+\tprTxSkb->dev = prDev;
+\tskb_set_queue_mapping(prTxSkb, 0);
 \tGLUE_SET_PKT_BSS_IDX(prTxSkb, AIS_DEFAULT_INDEX);
 
 \tprMgmtFrame = cnmPktAlloc(prGlueInfo->prAdapter, 0);
@@ -143,6 +145,8 @@ int wlanInjectRaw80211Frame(struct GLUE_INFO *prGlueInfo, struct net_device *prD
 \tnicTxSetPktFixedRateOption(prGlueInfo->prAdapter, prMgmtFrame,
 \t\t\t\t    RATE_CCK_1M_LONG, FIX_BW_NO_FIXED, FALSE, FALSE);
 \tnicTxConfigPktControlFlag(prMgmtFrame, MSDU_CONTROL_FLAG_FORCE_TX, TRUE);
+\tGLUE_INC_REF_CNT(prGlueInfo->i4TxPendingFrameNum);
+\tGLUE_INC_REF_CNT(prGlueInfo->ai4TxPendingFrameNumPerQueue[AIS_DEFAULT_INDEX][0]);
 \tnicTxEnqueueMsdu(prGlueInfo->prAdapter, prMgmtFrame);
 \treturn 0;
 }
