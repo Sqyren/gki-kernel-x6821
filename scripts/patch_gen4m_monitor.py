@@ -193,6 +193,14 @@ init = init.replace(
     "static const struct net_device_ops wlan_mon_netdev_ops = {\n\t.ndo_open = wlanMonOpen,\n\t.ndo_stop = wlanMonStop,\n\t.ndo_start_xmit = wlanHardStartXmit,\n};",
     1
 )
+
+# Enable TX on the monitor netdev: stock code leaves carrier off and TX
+# queues stopped (capture-only by default). We need TX for injection.
+old_carrier_off = "netif_carrier_off(prGlueInfo->prMonDevHandler);\n\t\tnetif_tx_stop_all_queues(prGlueInfo->prMonDevHandler);"
+new_carrier_on = old_carrier_off + "\n\t\tnetif_carrier_on(prGlueInfo->prMonDevHandler);\n\t\tnetif_tx_start_all_queues(prGlueInfo->prMonDevHandler);"
+assert init.count(old_carrier_off) == 1, f'carrier-off anchor: expected 1 match, found {init.count(old_carrier_off)}'
+init = init.replace(old_carrier_off, new_carrier_on, 1)
+open(init_path, "w").write(init)
 open(init_path, "w").write(init)
 
 # 3. gl_kal.c: route captured radiotap RX packets to wlan0 if wlan0 is in ARPHRD_IEEE80211_RADIOTAP mode
