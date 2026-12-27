@@ -51,6 +51,8 @@ assert old_change_anchor in cfg, "mtk_cfg_change_iface anchor not found"
 cfg = cfg.replace(old_change_anchor, mon_change_hook, 1)
 
 mon_funcs = '''
+extern uint8_t g_ucMonChannel;
+
 int mtk_cfg_set_monitor_channel(struct wiphy *wiphy,
 \t\t\t\tstruct cfg80211_chan_def *chandef)
 {
@@ -98,6 +100,8 @@ int wlanInjectRaw80211Frame(struct GLUE_INFO *prGlueInfo, struct net_device *prD
 
 \tif (!prGlueInfo || !prGlueInfo->prAdapter || !prGlueInfo->prAdapter->chip_info || !prSkb)
 \t\treturn -EINVAL;
+\tif (test_bit(GLUE_FLAG_HALT_BIT, &prGlueInfo->ulFlag) || !prGlueInfo->prMonDevHandler)
+\t\treturn -ENETDOWN;
 \tif (prSkb->len < sizeof(*rtap))
 \t\treturn -EINVAL;
 
@@ -143,7 +147,8 @@ int wlanInjectRaw80211Frame(struct GLUE_INFO *prGlueInfo, struct net_device *prD
 
 \tprMgmtFrame->eSrc = TX_PACKET_OS;
 \tnicTxSetPktFixedRateOption(prGlueInfo->prAdapter, prMgmtFrame,
-\t\t\t\t    RATE_CCK_1M_LONG, FIX_BW_NO_FIXED, FALSE, FALSE);
+\t\t\t\t    (g_ucMonChannel > 14) ? RATE_OFDM_6M : RATE_CCK_1M_LONG,
+\t\t\t\t    FIX_BW_NO_FIXED, FALSE, FALSE);
 \tnicTxConfigPktControlFlag(prMgmtFrame, MSDU_CONTROL_FLAG_FORCE_TX, TRUE);
 \tGLUE_INC_REF_CNT(prGlueInfo->i4TxPendingFrameNum);
 \tGLUE_INC_REF_CNT(prGlueInfo->ai4TxPendingFrameNumPerQueue[AIS_DEFAULT_INDEX][0]);
@@ -158,7 +163,9 @@ open(cfg_path, "w").write(cfg)
 init_path = os.path.join(gen4m, "os/linux/gl_init.c")
 init = open(init_path).read()
 
-decls = '''int mtk_cfg_set_monitor_channel(struct wiphy *wiphy, struct cfg80211_chan_def *chandef);
+decls = '''uint8_t g_ucMonChannel = 0;
+
+int mtk_cfg_set_monitor_channel(struct wiphy *wiphy, struct cfg80211_chan_def *chandef);
 int wlanInjectRaw80211Frame(struct GLUE_INFO *prGlueInfo, struct net_device *prDev, struct sk_buff *prSkb);
 '''
 lines = init.splitlines(keepends=True)
@@ -205,14 +212,14 @@ init = init.replace(old_xmit_anchor, xmit_hook, 1)
 
 init = init.replace(
     "static const struct net_device_ops wlan_mon_netdev_ops = {\n\t.ndo_open = wlanMonOpen,\n\t.ndo_stop = wlanMonStop,\n};",
-    "static const struct net_device_ops wlan_mon_netdev_ops = {\n\t.ndo_open = wlanMonOpen,\n\t.ndo_stop = wlanMonStop,\n\t.ndo_start_xmit = wlanHardStartXmit,\n};",
+    "static int wlanMonSetMacAddress(struct net_device *ndev, void *addr)\n{\n\tstruct sockaddr *sa = (struct sockaddr *)addr;\n\tCOPY_MAC_ADDR(ndev->dev_addr, sa->sa_data);\n\treturn 0;\n}\n\nstatic const struct net_device_ops wlan_mon_netdev_ops = {\n\t.ndo_open = wlanMonOpen,\n\t.ndo_stop = wlanMonStop,\n\t.ndo_start_xmit = wlanHardStartXmit,\n\t.ndo_set_mac_address = wlanMonSetMacAddress,\n};",
     1
 )
 
 # Enable TX on the monitor netdev: stock code leaves carrier off and TX
 # queues stopped (capture-only by default). We need TX for injection.
 old_carrier_off = "netif_carrier_off(prGlueInfo->prMonDevHandler);\n\t\tnetif_tx_stop_all_queues(prGlueInfo->prMonDevHandler);"
-new_carrier_on = old_carrier_off + "\n\t\tnetif_carrier_on(prGlueInfo->prMonDevHandler);\n\t\tnetif_tx_start_all_queues(prGlueInfo->prMonDevHandler);"
+new_carrier_on = old_carrier_off + "\n\t\tprGlueInfo->prMonDevHandler->addr_len = ETH_ALEN;\n\t\tprGlueInfo->prMonDevHandler->dev_addr[0] = 0x02;\n\t\tprGlueInfo->prMonDevHandler->dev_addr[1] = 0x68;\n\t\tprGlueInfo->prMonDevHandler->dev_addr[2] = 0x21;\n\t\tprGlueInfo->prMonDevHandler->dev_addr[3] = 0x00;\n\t\tprGlueInfo->prMonDevHandler->dev_addr[4] = 0x00;\n\t\tprGlueInfo->prMonDevHandler->dev_addr[5] = 0x01;\n\t\tnetif_carrier_on(prGlueInfo->prMonDevHandler);\n\t\tnetif_tx_start_all_queues(prGlueInfo->prMonDevHandler);"
 assert init.count(old_carrier_off) == 1, f'carrier-off anchor: expected 1 match, found {init.count(old_carrier_off)}'
 init = init.replace(old_carrier_off, new_carrier_on, 1)
 open(init_path, "w").write(init)
@@ -228,5 +235,14 @@ if "prMonDevHandler" in kal:
         1
     )
     open(kal_path, "w").write(kal)
+
+# 4. gl_wext_priv.c: track active monitor channel for 2.4GHz vs 5GHz injection rate selection
+wext_path = os.path.join(gen4m, "os/linux/gl_wext_priv.c")
+wext = open(wext_path).read()
+wext_anchor = "\t\tfgEnable = (ucEnable) ? TRUE : FALSE;"
+wext_repl = "\t\tfgEnable = (ucEnable) ? TRUE : FALSE;\n\t\t{ extern uint8_t g_ucMonChannel; g_ucMonChannel = ucEnable ? ucPriChannel : 0; }"
+assert wext_anchor in wext, "gl_wext_priv.c fgIsEnableMon anchor not found"
+wext = wext.replace(wext_anchor, wext_repl, 1)
+open(wext_path, "w").write(wext)
 
 print("gen4m monitor + injection patch applied cleanly")
