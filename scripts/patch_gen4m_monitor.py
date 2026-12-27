@@ -90,12 +90,13 @@ int wlanInjectRaw80211Frame(struct GLUE_INFO *prGlueInfo, struct net_device *prD
 {
 \tstruct ieee80211_radiotap_header *rtap;
 \tstruct MSDU_INFO *prMgmtFrame;
-\tuint8_t *pucFrameBuf, *frame;
+\tstruct sk_buff *prTxSkb;
+\tuint8_t *frame;
 \tuint16_t rtap_len;
 \tsize_t frame_len;
-\tuint32_t u4HdrLen;
+\tuint32_t u4HdrLen, u4TxHeadRoomSize;
 
-\tif (!prGlueInfo || !prGlueInfo->prAdapter || !prSkb)
+\tif (!prGlueInfo || !prGlueInfo->prAdapter || !prGlueInfo->prAdapter->chip_info || !prSkb)
 \t\treturn -EINVAL;
 \tif (prSkb->len < sizeof(*rtap))
 \t\treturn -EINVAL;
@@ -108,14 +109,24 @@ int wlanInjectRaw80211Frame(struct GLUE_INFO *prGlueInfo, struct net_device *prD
 \tframe = prSkb->data + rtap_len;
 \tframe_len = prSkb->len - rtap_len;
 
-\tprMgmtFrame = cnmMgtPktAlloc(prGlueInfo->prAdapter,
-\t\t\t\t     (int32_t)(frame_len + MAC_TX_RESERVED_FIELD));
-\tif (!prMgmtFrame)
+\tu4TxHeadRoomSize = NIC_TX_DESC_AND_PADDING_LENGTH +
+\t\tprGlueInfo->prAdapter->chip_info->txd_append_size;
+
+\tprTxSkb = dev_alloc_skb(u4TxHeadRoomSize + frame_len);
+\tif (!prTxSkb)
 \t\treturn -ENOMEM;
 
-\tpucFrameBuf = (uint8_t *)((unsigned long)prMgmtFrame->prPacket + MAC_TX_RESERVED_FIELD);
-\tkalMemCopy(pucFrameBuf, frame, frame_len);
+\tskb_reserve(prTxSkb, u4TxHeadRoomSize);
+\tkalMemCopy(skb_put(prTxSkb, frame_len), frame, frame_len);
+\tGLUE_SET_PKT_BSS_IDX(prTxSkb, AIS_DEFAULT_INDEX);
 
+\tprMgmtFrame = cnmPktAlloc(prGlueInfo->prAdapter, 0);
+\tif (!prMgmtFrame) {
+\t\tdev_kfree_skb(prTxSkb);
+\t\treturn -ENOMEM;
+\t}
+
+\tprMgmtFrame->prPacket = (void *)prTxSkb;
 \tu4HdrLen = (frame_len >= WLAN_MAC_MGMT_HEADER_LEN) ?
 \t\tWLAN_MAC_MGMT_HEADER_LEN : (uint32_t)frame_len;
 
