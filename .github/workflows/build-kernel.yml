@@ -7,9 +7,6 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 240
     steps:
-      - name: Checkout this repo
-        uses: actions/checkout@v4
-
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
@@ -99,50 +96,6 @@ jobs:
           cd kernel
           BUILD_CONFIG=common/build.config.gki.aarch64 build/build.sh -j"$(nproc)"
 
-      - name: Attempt gen4m build (diagnostic only)
-        continue-on-error: true
-        run: |
-          cd kernel
-          KDIR="$PWD/out/android12-5.10/common"
-          MTK_ROOT="$PWD/out/android12-5.10/mediatek-modules"
-          mkdir -p "$MTK_ROOT/connectivity/wlan/core"
-          git clone --depth 1 --branch vic https://github.com/xiaomi-mt6789-devs/kernel_mediatek-modules_connectivity_wlan_core_gen4m "$MTK_ROOT/connectivity/wlan/core/gen4m"
-          git clone --depth 1 --branch vic https://github.com/xiaomi-mt6789-devs/kernel_mediatek-modules_connectivity_common "$MTK_ROOT/connectivity/common"
-          sed -i 's/#define CFG_MODIFY_TX_POWER_BY_BAT_VOLT.*/#define CFG_MODIFY_TX_POWER_BY_BAT_VOLT 0/' "$MTK_ROOT/connectivity/wlan/core/gen4m/include/config.h"
-          python3 "$GITHUB_WORKSPACE/scripts/patch_gen4m_monitor.py" "$MTK_ROOT/connectivity/wlan/core/gen4m"
-          sed -i 's/struct GNU_PACKED TPUT_/struct TPUT_/g' "$MTK_ROOT/connectivity/wlan/core/gen4m/os/linux/gl_kal.c"
-          VENDOR_STUBS="$PWD/out/android12-5.10/vendor-stubs"
-          printf "\nphys_addr_t gConEmiPhyBaseFinal;\nunsigned long long gConEmiSizeFinal;\nvoid nicCmdEventListmode(struct ADAPTER *prAdapter, struct CMD_INFO *prCmdInfo, uint8_t *pucEventBuf) {}\n" >> "$MTK_ROOT/connectivity/wlan/core/gen4m/os/linux/plat/mt6789/plat_priv.c"
-          mkdir -p "$VENDOR_STUBS"
-          curl -fsSL "https://android.googlesource.com/kernel/mediatek/+/android-mtk-3.18/drivers/misc/mediatek/include/mt-plat/mtk_wcn_cmb_stub.h?format=TEXT" | base64 -d > "$VENDOR_STUBS/mtk_wcn_cmb_stub.h"
-          python3 -c "f='$VENDOR_STUBS/mtk_wcn_cmb_stub.h'; s=open(f).read(); s=s.replace('typedef enum {\n\tCMB_STUB_AIF_0','typedef enum CMB_STUB_AIF_X {\n\tCMB_STUB_AIF_0',1); s=s.replace('typedef enum {\n\tCMB_STUB_AIF_CTRL_DIS','typedef enum CMB_STUB_AIF_CTRL {\n\tCMB_STUB_AIF_CTRL_DIS',1); open(f,'w').write(s)"
-          wc -l "$VENDOR_STUBS/mtk_wcn_cmb_stub.h"
-          python3 -c "f='$VENDOR_STUBS/mtk_wcn_cmb_stub.h'; s=open(f).read(); idx=s.rfind('#endif'); add='\nstruct ADAPTER;\nstruct CMD_INFO;\nvoid nicCmdEventListmode(struct ADAPTER *prAdapter, struct CMD_INFO *prCmdInfo, uint8_t *pucEventBuf);\n#define WIFI_EMI_ADDR_MASK 0xFFFFFF\nextern phys_addr_t gConEmiPhyBaseFinal;\nextern unsigned long long gConEmiSizeFinal;\n#define SERV_STATUS_AGENT_INVALID_LEN 0x0103\nstruct list_mode_rx_status { uint32_t u4RXOK; uint32_t u4FCSErr; uint32_t u4RSSI0; uint32_t u4RSSI1; };\nstruct list_mode_event { uint16_t u2Status; uint32_t u4ExtId; uint32_t u4SegNumTotal; uint32_t u4SegNumRead; union { uint32_t u4TxStatus[100]; struct list_mode_rx_status tRxStatus[100]; }; };\nvoid kalSetDrvEmiMpuProtection(phys_addr_t emiPhyBase, uint32_t offset, uint32_t size);\n'; open(f,'w').write(s[:idx]+add+s[idx:])"
-          CLANG_BIN=$(grep -h "CLANG_PREBUILT_BIN=" common/build.config* | head -n 1 | cut -d= -f2)
-          export PATH="$PWD/$CLANG_BIN:$PATH"
-          set +e
-          make -C "$KDIR" M="$MTK_ROOT/connectivity/wlan/core/gen4m" KERNEL_SRC="$KDIR" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 KBUILD_MODPOST_WARN=1 \
-            KCFLAGS="-I$VENDOR_STUBS -DLIST_SEG_MAX=100 -DCONFIG_NL80211_TESTMODE=1" \
-            CONFIG_MTK_COMBO_WIFI_HIF=axi MODULE_NAME=wlan_drv_gen4m_6789 MTK_COMBO_CHIP=SOC2_1X1 WLAN_CHIP_ID=6789 CONNAC_VER= MTK_ANDROID_WMT=y V=1 \
-            modules 2>&1 | tee /tmp/gen4m-build.log
-          echo "=== EXIT CODE: ${PIPESTATUS[0]} ==="
-          echo "=== First 15 distinct missing files/headers ==="
-          grep -oE "[A-Za-z0-9_/.-]+\.h['\"]? (file not found|No such file)" /tmp/gen4m-build.log | sort -u | head -15
-          echo "=== First 15 distinct error lines ==="
-          grep -E "error:" /tmp/gen4m-build.log | sort -u | head -15
-          echo "=== Full clang invocation for dump.c (first match) ==="
-          grep -B1 "dump.c" /tmp/gen4m-build.log | grep "clang" | head -1 | tr ' ' '\n' | grep '^-I' | head -40
-          GEN4M_KO="$MTK_ROOT/connectivity/wlan/core/gen4m/wlan_drv_gen4m_6789.ko"
-          if [ -f "$GEN4M_KO" ]; then
-            cp "$GEN4M_KO" out/*/dist/
-            llvm-strip --strip-debug out/*/dist/wlan_drv_gen4m_6789.ko
-            ls -lh out/*/dist/wlan_drv_gen4m_6789.ko
-            modinfo out/*/dist/wlan_drv_gen4m_6789.ko | head -20
-          else
-            echo "=== gen4m .ko NOT FOUND, build must have failed ==="
-          fi
-          exit 0
-
       - name: Build susfs_guard_lkm.ko
         run: |
           cd kernel
@@ -188,7 +141,6 @@ jobs:
           path: |
             kernel/out/*/dist/Image
             kernel/out/*/dist/susfs_guard_lkm.ko
-            kernel/out/*/dist/wlan_drv_gen4m_6789.ko
             kernel/out/*/dist/boot-x6821.img
             kernel/out/*/dist/System.map
             kernel/out/*/common/.config
