@@ -96,19 +96,6 @@ jobs:
           cd kernel
           BUILD_CONFIG=common/build.config.gki.aarch64 build/build.sh -j"$(nproc)"
 
-      - name: Build susfs_guard_lkm.ko
-        run: |
-          cd kernel
-          KDIR=$(ls -d out/*/common | head -n 1)
-          SUSFS_DIR=$(find -L common -type d -path "*/kernelsu/susfs" | head -n 1)
-          test -n "$SUSFS_DIR"
-          CLANG_BIN=$(grep -h "CLANG_PREBUILT_BIN=" common/build.config* | head -n 1 | cut -d= -f2)
-          export PATH="$PWD/$CLANG_BIN:$PATH"
-          clang --version
-          make -C "$KDIR" M="$PWD/$SUSFS_DIR" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 KBUILD_MODPOST_WARN=1 modules
-          cp "$SUSFS_DIR/susfs_guard_lkm.ko" out/*/dist/
-          ls -lh out/*/dist/susfs_guard_lkm.ko
-
       - name: Show result
         run: |
           cd kernel
@@ -140,7 +127,6 @@ jobs:
           include-hidden-files: true
           path: |
             kernel/out/*/dist/Image
-            kernel/out/*/dist/susfs_guard_lkm.ko
             kernel/out/*/dist/boot-x6821.img
             kernel/out/*/dist/System.map
             kernel/out/*/common/.config
