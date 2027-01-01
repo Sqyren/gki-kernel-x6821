@@ -64,7 +64,7 @@ jobs:
       - name: Integrate KernelSU-Next
         run: |
           cd kernel/common
-          curl -LSs "$(echo aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL0tlcm5lbFNVLU5leHQvS2VybmVsU1UtTmV4dC9uZXh0L2tlcm5lbC9zZXR1cC5zaAo= | base64 -d)" | bash -s v3.5.0
+          curl -LSs "$(echo aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL0tlcm5lbFNVLU5leHQvS2VybmVsU1UtTmV4dC9uZXh0L2tlcm5lbC9zZXR1cC5zaAo= | base64 -d)" | bash -s v3.4.2
 
       - name: Enable container & KernelSU options
         run: |
@@ -95,6 +95,19 @@ jobs:
         run: |
           cd kernel
           BUILD_CONFIG=common/build.config.gki.aarch64 build/build.sh -j"$(nproc)"
+
+      - name: Build susfs_guard_lkm.ko
+        run: |
+          cd kernel
+          KDIR=$(ls -d out/*/common | head -n 1)
+          SUSFS_DIR=$(find -L common -type d -path "*/kernelsu/susfs" | head -n 1)
+          test -n "$SUSFS_DIR"
+          CLANG_BIN=$(grep -h "CLANG_PREBUILT_BIN=" common/build.config* | head -n 1 | cut -d= -f2)
+          export PATH="$PWD/$CLANG_BIN:$PATH"
+          clang --version
+          make -C "$KDIR" M="$PWD/$SUSFS_DIR" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 KBUILD_MODPOST_WARN=1 modules
+          cp "$SUSFS_DIR/susfs_guard_lkm.ko" out/*/dist/
+          ls -lh out/*/dist/susfs_guard_lkm.ko
 
       - name: Show result
         run: |
@@ -127,6 +140,7 @@ jobs:
           include-hidden-files: true
           path: |
             kernel/out/*/dist/Image
+            kernel/out/*/dist/susfs_guard_lkm.ko
             kernel/out/*/dist/boot-x6821.img
             kernel/out/*/dist/System.map
             kernel/out/*/common/.config
